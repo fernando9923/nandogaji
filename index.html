@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gaji</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#14332e">
+<style>
+:root{--bg:#f2f4f3;--card:#fff;--ink:#16211f;--mute:#667370;--line:#dbe1df;--brand:#14332e;--ok:#0f766e;--neg:#b42318;--warn:#fff4d6}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1514;--card:#182120;--ink:#e8eeec;--mute:#93a29e;--line:#2a3735;--brand:#0b1f1c;--ok:#4fd1c0;--neg:#ff8a7a;--warn:#3a3114}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+header{background:var(--brand);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;gap:8px;align-items:center;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;flex:1}
+button{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:var(--ok);color:#fff;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:inherit;border:1px solid var(--line)}
+button.sm{min-height:36px;padding:6px 10px}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #f5b83d;outline-offset:1px}
+main{max-width:760px;margin:0 auto;padding:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+select,input{font:inherit;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:44px}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+summary{padding:12px 14px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;list-style:none}
+summary b{display:block}summary small{color:var(--mute)}
+summary .t{text-align:right;font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:1fr 92px 64px 92px 28px;gap:6px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}
+.row input{width:100%;min-height:38px;padding:6px;text-align:right}
+.row .d small{color:var(--mute);display:block}
+.row .tot{text-align:right;font-variant-numeric:tabular-nums}
+.neg{color:var(--neg)}
+.x{background:transparent;color:var(--mute);padding:0;min-height:32px}
+.hd{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
+.foot{padding:10px 14px;display:flex;gap:8px;justify-content:space-between;align-items:center;border-top:1px solid var(--line)}
+.bottom{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;justify-content:space-between;z-index:5}
+.bottom .sum{font-variant-numeric:tabular-nums}
+.bottom .sum small{display:block;color:var(--mute)}
+#login{max-width:340px;margin:20vh auto;padding:0 16px;text-align:center}
+#login input{width:100%;text-align:center;letter-spacing:.4em;font-size:22px;margin:12px 0}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);max-width:520px;width:calc(100% - 24px);padding:16px}
+dialog::backdrop{background:#0008}
+table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.warn{background:var(--warn);padding:8px 10px;border-radius:8px;margin:8px 0;font-size:14px}
+.err{color:var(--neg);min-height:1.4em}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:8px;z-index:9;max-width:90%}
+[hidden]{display:none!important}
+@media(max-width:520px){.row{grid-template-columns:1fr 84px 52px 24px}.row .tot{grid-column:1/-1;text-align:right;margin-top:-4px}.row .tot:before{content:"Total: "}}
+</style>
+</head>
+<body>
+<section id="login" hidden>
+  <h1>Gaji</h1>
+  <p>Masukkan PIN untuk membuka data gaji.</p>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="PIN">
+  <div class="err" id="loginErr"></div>
+  <button id="btnLogin" style="width:100%">Buka</button>
+</section>
+
+<div id="app" hidden>
+  <header><h1>Gaji Karyawan</h1><button class="ghost sm" id="btnOut">Keluar</button></header>
+  <main>
+    <div class="bar">
+      <select id="bln" aria-label="Bulan"></select>
+      <input id="thn" type="number" style="width:100px" aria-label="Tahun">
+      <button id="btnLoad">Muat data</button>
+    </div>
+    <div id="list"><p style="color:var(--mute)">Pilih bulan dan tahun, lalu tekan Muat data.</p></div>
+  </main>
+  <div class="bottom" id="bottom" hidden>
+    <div class="sum"><small>Total transfer (dibulatkan)</small><b id="grand">Rp 0</b></div>
+    <div style="display:flex;gap:8px"><button class="ghost" id="btnSave">Simpan</button><button id="btnReview">Kirim slip</button></div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <h3 style="margin:0">Konfirmasi pengiriman</h3>
+  <p id="dlgPeriode" style="color:var(--mute);margin:4px 0"></p>
+  <table id="dlgTable"></table>
+  <div id="dlgWarn"></div>
+  <p>Slip PDF dikirim ke email tiap karyawan, dan rekap ke email Anda.</p>
+  <div style="display:flex;gap:8px;justify-content:flex-end">
+    <button class="ghost" id="dlgNo">Batal</button><button id="dlgYes">Kirim sekarang</button>
+  </div>
+</dialog>
+
+<script>
+// GANTI dengan URL Web App dari Apps Script (berakhiran /exec)
+const API_URL = 'https://script.google.com/macros/s/AKfycbxJKiKqO0_jMhr0E9DSC-ttoQG0d3KTJ3YDwXrUA4WkesCZKUES76UUcwnd93EUCnLBKw/exec';
+const BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const $ = id => document.getElementById(id);
+let pin = sessionStorage.getItem('pin') || '', emps = [], master = [];
+
+const rp = n => (n < 0 ? '-' : '') + 'Rp ' + Math.abs(Math.round(n)).toLocaleString('id-ID');
+const ceil1000 = n => Math.ceil(n / 1000) * 1000;
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 3500); }
+
+async function api(action, data = {}) {
+  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, pin, ...data }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Terjadi kesalahan');
+  return j;
+}
+function busy(btn, on, txt) { btn.disabled = on; if (txt) btn.dataset.t = btn.dataset.t || btn.textContent, btn.textContent = on ? txt : btn.dataset.t; }
+
+// ---- login ----
+function show(loggedIn) { $('login').hidden = loggedIn; $('app').hidden = !loggedIn; }
+$('btnLogin').onclick = async () => {
+  pin = $('pin').value; $('loginErr').textContent = '';
+  busy($('btnLogin'), true, 'Memeriksa...');
+  try { await api('login'); sessionStorage.setItem('pin', pin); show(true); }
+  catch (e) { $('loginErr').textContent = e.message; }
+  busy($('btnLogin'), false);
+};
+$('pin').onkeydown = e => e.key === 'Enter' && $('btnLogin').click();
+$('btnOut').onclick = () => { sessionStorage.removeItem('pin'); pin = ''; $('pin').value = ''; emps = []; $('list').innerHTML = ''; $('bottom').hidden = true; show(false); };
+
+// ---- muat data ----
+BULAN.forEach((b, i) => $('bln').add(new Option(b, i + 1)));
+const now = new Date(); $('bln').value = now.getMonth() + 1; $('thn').value = now.getFullYear();
+
+$('btnLoad').onclick = async () => {
+  busy($('btnLoad'), true, 'Memuat...');
+  try {
+    const j = await api('load', { bulan: +$('bln').value, tahun: +$('thn').value });
+    master = j.deskripsi;
+    const bebasDesk = new Set(master.filter(m => m.bebas).map(m => m.deskripsi));
+    emps = j.kary.map(k => {
+      const sv = j.saved[k.id];
+      const rows = sv ? sv.map(r => ({ ...r, bebas: bebasDesk.has(r.deskripsi) }))
+        : k.tarif.map(t => ({ kategori: t.kategori, deskripsi: t.deskripsi, nominal: t.nominal, bebas: t.bebas, jumlah: (t.kategori === 'Bulan' || t.bebas) ? 1 : 0 }));
+      return { ...k, rows };
+    });
+    render();
+    if (Object.keys(j.saved).length) toast('Memuat data yang sudah disimpan');
+  } catch (e) { toast(e.message); }
+  busy($('btnLoad'), false);
+};
+
+// ---- tampilan ----
+function render() {
+  const list = $('list'); list.innerHTML = '';
+  emps.forEach((e, ei) => {
+    const d = document.createElement('details'); d.open = emps.length <= 3;
+    d.innerHTML = `<summary><span><b>${esc(e.nama)}</b><small>${esc(e.jabatan)}${e.email ? '' : ' · tanpa email'}</small></span><span class="t"><b id="t${ei}"></b><small id="r${ei}"></small></span></summary>
+      <div class="row hd"><span>Komponen</span><span style="text-align:right">Nominal</span><span style="text-align:right">Jml</span><span style="text-align:right">Total</span><span></span></div>
+      <div id="rows${ei}"></div>
+      <div class="foot"><button class="ghost sm" data-add="${ei}">+ Komponen khusus</button></div>`;
+    list.append(d);
+    drawRows(ei);
+  });
+  list.onclick = ev => {
+    const a = ev.target.dataset.add, x = ev.target.dataset.del;
+    if (a !== undefined) {
+      const nama = prompt('Nama komponen (contoh: Ngajar karyawan baru)'); if (!nama) return;
+      const nom = prompt('Nominal (minus untuk potongan)', '0'); if (nom === null) return;
+      emps[a].rows.push({ kategori: 'Khusus', deskripsi: nama, nominal: num(nom), jumlah: 1, bebas: false });
+      drawRows(+a);
+    } else if (x !== undefined) {
+      const [ei, ri] = x.split('.').map(Number); emps[ei].rows.splice(ri, 1); drawRows(ei);
+    }
+  };
+  $('bottom').hidden = false; recalc();
+}
+function drawRows(ei) {
+  $('rows' + ei).innerHTML = emps[ei].rows.map((r, ri) => `<div class="row">
+    <span class="d">${esc(r.deskripsi)}<small>${esc(r.kategori)}</small></span>
+    <input type="number" step="any" inputmode="decimal" value="${r.nominal}" data-e="${ei}" data-r="${ri}" data-f="nominal" aria-label="Nominal ${esc(r.deskripsi)}">
+    ${r.bebas ? '<span></span>' : `<input type="number" step="any" inputmode="decimal" value="${r.jumlah}" data-e="${ei}" data-r="${ri}" data-f="jumlah" aria-label="Jumlah ${esc(r.deskripsi)}">`}
+    <span class="tot" id="c${ei}_${ri}"></span>
+    <button class="x" data-del="${ei}.${ri}" aria-label="Hapus komponen">×</button></div>`).join('');
+  $('rows' + ei).oninput = ev => { const t = ev.target.dataset; if (t.f) { emps[t.e].rows[t.r][t.f] = num(ev.target.value); recalc(); } };
+  recalc();
+}
+function recalc() {
+  let grand = 0;
+  emps.forEach((e, ei) => {
+    let sum = 0;
+    e.rows.forEach((r, ri) => {
+      const t = r.nominal * (r.bebas ? 1 : r.jumlah); sum += t;
+      const c = $(`c${ei}_${ri}`); if (c) { c.textContent = rp(t); c.className = 'tot' + (t < 0 ? ' neg' : ''); }
+    });
+    e.sum = sum; e.final = ceil1000(sum); grand += e.final;
+    if ($('t' + ei)) { $('t' + ei).textContent = rp(e.final); $('r' + ei).textContent = 'sebelum bulat ' + rp(sum); }
+  });
+  $('grand').textContent = rp(grand);
+}
+
+// ---- simpan & kirim ----
+const payload = () => ({
+  bulan: +$('bln').value, tahun: +$('thn').value,
+  items: emps.map(e => ({ id: e.id, nama: e.nama, komponen: e.rows.map(r => ({ kategori: r.kategori, deskripsi: r.deskripsi, nominal: r.nominal, jumlah: r.bebas ? 1 : r.jumlah })) }))
+});
+$('btnSave').onclick = async () => {
+  busy($('btnSave'), true, 'Menyimpan...');
+  try { await api('save', payload()); toast('Tersimpan'); } catch (e) { toast(e.message); }
+  busy($('btnSave'), false);
+};
+$('btnReview').onclick = () => {
+  $('dlgPeriode').textContent = `Periode ${BULAN[$('bln').value - 1]} ${$('thn').value}`;
+  $('dlgTable').innerHTML = emps.map(e => `<tr><td>${esc(e.nama)}</td><td>${rp(e.final)}</td></tr>`).join('') +
+    `<tr><td><b>Total</b></td><td><b>${rp(emps.reduce((a, e) => a + e.final, 0))}</b></td></tr>`;
+  const tanpa = emps.filter(e => !e.email).map(e => e.nama);
+  $('dlgWarn').innerHTML = tanpa.length ? `<div class="warn">Tanpa email, slip dilewati: ${esc(tanpa.join(', '))}</div>` : '';
+  $('dlg').showModal();
+};
+$('dlgNo').onclick = () => $('dlg').close();
+$('dlgYes').onclick = async () => {
+  busy($('dlgYes'), true, 'Mengirim...');
+  try {
+    await api('save', payload());
+    const r = await api('send', { bulan: +$('bln').value, tahun: +$('thn').value });
+    $('dlg').close();
+    toast(`Terkirim ke ${r.terkirim.length} karyawan + rekap` + (r.dilewati.length ? `. Dilewati: ${r.dilewati.join(', ')}` : ''));
+  } catch (e) { toast(e.message); }
+  busy($('dlgYes'), false);
+};
+
+// ---- init ----
+show(false);
+if (pin) api('login').then(() => show(true)).catch(() => { sessionStorage.removeItem('pin'); show(false); }); else show(false);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
