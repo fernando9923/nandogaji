@@ -69,6 +69,17 @@ table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:6px 0;border-b
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));background:var(--g1);color:#fff;padding:10px 16px;border-radius:12px;z-index:99;max-width:90%;box-shadow:0 6px 20px #0005}
 .empty{text-align:center;color:var(--mute);padding:36px 16px}
 .mh{display:flex;gap:8px;align-items:center;margin-bottom:14px}.mh h2{flex:1;margin:0;font-size:19px}
+.tblw{overflow-x:auto;margin:8px 0 18px;background:var(--card);border-radius:14px;box-shadow:var(--sh)}
+.tbl{border-collapse:collapse;width:100%;font-size:14px;margin:0}
+.tbl th{text-align:left;padding:8px 10px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--line);white-space:nowrap}
+.tbl td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl td:last-child,.tbl th.r{text-align:right;font-variant-numeric:tabular-nums}
+.tbl td.r{text-align:right;font-variant-numeric:tabular-nums}
+.tbl tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+.sec{margin:14px 2px 0;font-weight:700}
+.mrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.mrow b{flex:0 0 38%;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mrow select{flex:1}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -88,7 +99,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:6px 0;border-b
 </section>
 
 <div id="app" hidden>
-  <header><svg><use href="#logo"/></svg><h1>Nando Gaji</h1><button class="ghost sm" id="btnManage">Karyawan</button><button class="ghost sm" id="btnOut">Keluar</button></header>
+  <header><svg><use href="#logo"/></svg><h1>Nando Gaji</h1><button class="ghost sm" id="btnKlaim">Klaim</button><button class="ghost sm" id="btnManage">Karyawan</button><button class="ghost sm" id="btnOut">Keluar</button></header>
 
   <main id="main">
     <div class="bar">
@@ -102,6 +113,19 @@ table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:6px 0;border-b
   <main id="manage" hidden>
     <div class="mh"><button class="ghost sm" id="mBack">← Kembali</button><h2>Kelola Karyawan</h2><button class="sm" id="mAdd">+ Karyawan</button></div>
     <div id="mList"></div>
+  </main>
+
+  <main id="rinci" hidden>
+    <div class="mh"><button class="ghost sm" id="rBack">← Kembali</button><h2>Rincian Klaim</h2><button class="sm" id="rMap">Pemetaan nama</button></div>
+    <div class="bar"><select id="rBln" aria-label="Bulan"></select><input id="rThn" type="number" aria-label="Tahun"><button id="rLoad">Muat</button></div>
+    <div id="rOut"><div class="empty">Pilih bulan dan tahun, lalu tekan <b>Muat</b>.</div></div>
+  </main>
+
+  <main id="mapv" hidden>
+    <div class="mh"><button class="ghost sm" id="pBack">← Kembali</button><h2>Pemetaan Nama Sales</h2></div>
+    <p class="sub" style="color:var(--mute);margin:0 0 8px">Nama di app Sales bisa beda dengan nama karyawan di Nando Gaji. Pilih karyawan Nando Gaji untuk tiap nama sales supaya claim parkir dan perjalanan dinas masuk ke orang yang benar.</p>
+    <div id="pList"><div class="empty">Memuat...</div></div>
+    <div class="acts"><span class="sp"></span><button id="pSave">Simpan pemetaan</button></div>
   </main>
 
   <div class="bottom" id="bottom" hidden>
@@ -160,6 +184,8 @@ table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:6px 0;border-b
 <script>
 // GANTI dengan URL Web App dari Apps Script (berakhiran /exec)
 const API_URL = 'https://script.google.com/macros/s/AKfycbxJKiKqO0_jMhr0E9DSC-ttoQG0d3KTJ3YDwXrUA4WkesCZKUES76UUcwnd93EUCnLBKw/exec';
+// URL Web App backend app SALES (yang sama dengan BASE_API_URL di app Android). Dipakai untuk membaca claim parkir & perjalanan dinas.
+const SALES_API_URL = 'https://script.google.com/macros/s/AKfycbzi4oCSPWTlYqMx4meGFL1s_zeWEpFRDKZLQmEuuS8RLKAFaPTdIeuuzI3C2HuIexKHDA/exec';
 const BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const $ = id => document.getElementById(id);
 let pin = sessionStorage.getItem('pin') || '', emps = [], master = [], allK = [], kctx = null, ed = null, krId = null, dirty = false;
@@ -182,6 +208,13 @@ async function api(action, data = {}) {
   if (!j.ok) throw new Error(j.error || 'Terjadi kesalahan');
   return j;
 }
+// PIN yang sama dengan PIN Nando Gaji; di backend Sales dicocokkan dengan GAJI_PIN (KlaimSales.gs).
+async function salesApi(action, data = {}) {
+  const r = await fetch(SALES_API_URL, { method: 'POST', body: JSON.stringify({ action, gajiPin: pin, ...data }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Terjadi kesalahan');
+  return j;
+}
 function busy(btn, on, txt) { btn.dataset.t = btn.dataset.t || btn.textContent; btn.disabled = on; btn.textContent = on ? txt : btn.dataset.t; }
 
 // ---- login ----
@@ -198,7 +231,7 @@ $('btnOut').onclick = () => { sessionStorage.removeItem('pin'); pin = ''; $('pin
 
 // ---- muat data periode ----
 BULAN.forEach((b, i) => $('bln').add(new Option(b, i + 1)));
-const now = new Date(); $('bln').value = now.getMonth() + 1; $('thn').value = now.getFullYear();
+const now = new Date(); $('bln').value = now.getMonth() + 1; $('thn').value = now.getFullYear(); $('rThn').value = now.getFullYear();
 
 $('btnLoad').onclick = async () => {
   busy($('btnLoad'), true, 'Memuat...');
@@ -212,11 +245,47 @@ $('btnLoad').onclick = async () => {
         : k.tarif.map(t => ({ kategori: t.kategori, deskripsi: t.deskripsi, nominal: t.nominal, bebas: t.bebas, jumlah: (t.kategori === 'Bulan' || t.bebas) ? 1 : 0 }));
       return { ...k, rows };
     });
+    await gabungKlaim(+$('bln').value, +$('thn').value);
     render();
     if (Object.keys(j.saved).length) toast('Memuat data yang sudah disimpan');
   } catch (e) { toast(e.message); }
   busy($('btnLoad'), false);
 };
+
+// ---- claim parkir & perjalanan dinas dari app Sales: otomatis jadi komponen gaji bulan yang sama ----
+const KL_P = 'Claim parkir', KL_D = 'Dinas: ';
+let klaimOk = true, klaimBelum = [];
+const isKlaimRow = r => String(r.deskripsi || '').startsWith(KL_P) || String(r.deskripsi || '').startsWith(KL_D);
+const labelDinas = c => (String(c.keterangan).toLowerCase() === 'lain-lain' && c.catatan) ? c.catatan : c.keterangan;
+async function gabungKlaim(bulan, tahun) {
+  klaimOk = true; klaimBelum = [];
+  // baris klaim lama (dari data tersimpan) dibuang, lalu dibuat ulang dari data terbaru supaya tidak dobel
+  emps.forEach(e => { e.rows = e.rows.filter(r => !isKlaimRow(r)); });
+  let kj;
+  try { kj = await salesApi('gaji_getKlaim', { bulan, tahun }); }
+  catch (e) { klaimOk = false; toast('Claim parkir/dinas GAGAL dimuat: ' + e.message); return; }
+  const mp = {};
+  kj.map.forEach(m => { mp[m.login.toLowerCase()] = String(m.id); });
+  const grup = {};   // id karyawan -> { kunci -> {desk, total, n} }
+  const belum = new Set();
+  kj.klaim.forEach(c => {
+    const id = mp[String(c.sales).toLowerCase()];
+    if (!id || !emps.some(e => String(e.id) === id)) { belum.add(c.sales); return; }
+    const g = grup[id] = grup[id] || {};
+    const kunci = c.jenis === 'PARKIR' ? 'P' : 'D:' + labelDinas(c).toLowerCase();
+    const x = g[kunci] = g[kunci] || { desk: c.jenis === 'PARKIR' ? KL_P : KL_D + labelDinas(c), total: 0, n: 0 };
+    x.total += c.nominal; x.n++;
+  });
+  emps.forEach(e => {
+    const g = grup[String(e.id)]; if (!g) return;
+    Object.keys(g).sort().forEach(k => {
+      const x = g[k];
+      e.rows.push({ kategori: 'Khusus', deskripsi: k === 'P' ? KL_P + ' (' + x.n + 'x)' : x.desk, nominal: x.total, jumlah: 1, bebas: false });
+    });
+  });
+  klaimBelum = [...belum];
+  if (klaimBelum.length) toast('Klaim belum dipetakan: ' + klaimBelum.join(', ') + '. Buka Klaim → Pemetaan nama.');
+}
 
 // ---- daftar karyawan (periode) ----
 function render() {
@@ -327,7 +396,7 @@ $('edYes').onclick = () => {
 };
 
 // ---- kelola karyawan ----
-function showView(v) { $('main').hidden = v !== 'main'; $('manage').hidden = v !== 'manage'; $('bottom').hidden = v !== 'main' || !emps.length; $('btnManage').hidden = v !== 'main'; }
+function showView(v) { $('main').hidden = v !== 'main'; $('manage').hidden = v !== 'manage'; $('rinci').hidden = v !== 'rinci'; $('mapv').hidden = v !== 'map'; $('bottom').hidden = v !== 'main' || !emps.length; $('btnManage').hidden = v !== 'main'; $('btnKlaim').hidden = v !== 'main'; }
 async function loadManage() { const j = await api('kary'); allK = j.kary; master = j.deskripsi; drawManage(); }
 function drawManage() {
   const L = [...allK].sort((a, b) => Number(b.active) - Number(a.active));
@@ -369,6 +438,64 @@ $('krYes').onclick = async () => {
   busy($('krYes'), false);
 };
 
+// ---- halaman Klaim: rincian & pemetaan nama ----
+BULAN.forEach((b, i) => $('rBln').add(new Option(b, i + 1)));
+const rpd = t => rp(t);
+let rincianBln = 0, rincianThn = 0;
+$('btnKlaim').onclick = () => { $('rBln').value = $('bln').value; $('rThn').value = $('thn').value; showView('rinci'); $('rLoad').click(); };
+$('rBack').onclick = () => showView('main');
+$('rMap').onclick = () => { showView('map'); loadPeta(); };
+$('rLoad').onclick = async () => {
+  busy($('rLoad'), true, 'Memuat...');
+  try {
+    const bulan = +$('rBln').value, tahun = +$('rThn').value;
+    const [kj, kk] = await Promise.all([salesApi('gaji_getKlaim', { bulan, tahun }), api('kary')]);
+    const nm = {}; kj.map.forEach(m => { const k = kk.kary.find(x => String(x.id) === String(m.id)); nm[m.login.toLowerCase()] = k ? k.nama : ''; });
+    const namaG = s => nm[String(s).toLowerCase()] || '';
+    if (!kj.klaim.length) { $('rOut').innerHTML = `<div class="empty">Belum ada claim di ${BULAN[bulan - 1]} ${tahun}.</div>`; return; }
+    const per = {};
+    kj.klaim.forEach(c => { const p = per[c.sales] = per[c.sales] || { park: 0, dinas: 0 }; if (c.jenis === 'PARKIR') p.park += c.nominal; else p.dinas += c.nominal; });
+    const sl = Object.keys(per).sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+    let gp = 0, gd = 0;
+    const ring = sl.map(s => { gp += per[s].park; gd += per[s].dinas;
+      return `<tr><td>${esc(s)}</td><td>${namaG(s) ? esc(namaG(s)) : '<span class="neg">belum dipetakan</span>'}</td><td class="r">${rpd(per[s].park)}</td><td class="r">${rpd(per[s].dinas)}</td><td class="r">${rpd(per[s].park + per[s].dinas)}</td></tr>`; }).join('');
+    const det = kj.klaim.map(c => `<tr><td>${esc(tglTampil(c.tanggal))}</td><td>${esc(c.sales)}</td><td>${c.jenis === 'PARKIR' ? 'Parkir' : 'Dinas'}</td><td>${c.jenis === 'PARKIR' ? '-' : esc(c.keterangan + (c.catatan ? ' - ' + c.catatan : ''))}</td><td class="r">${rpd(c.nominal)}</td></tr>`).join('');
+    $('rOut').innerHTML = `<div class="sec">Ringkasan per sales · ${BULAN[bulan - 1]} ${tahun}</div>
+      <div class="tblw"><table class="tbl"><tr><th>Sales (app)</th><th>Karyawan Gaji</th><th class="r">Parkir</th><th class="r">Dinas</th><th class="r">Total</th></tr>${ring}
+      <tr class="tot"><td colspan="2">Total</td><td class="r">${rpd(gp)}</td><td class="r">${rpd(gd)}</td><td class="r">${rpd(gp + gd)}</td></tr></table></div>
+      <div class="sec">Rincian</div>
+      <div class="tblw"><table class="tbl"><tr><th>Tanggal</th><th>Sales</th><th>Jenis</th><th>Keterangan</th><th class="r">Nominal</th></tr>${det}</table></div>`;
+  } catch (e) { toast(e.message); }
+  busy($('rLoad'), false);
+};
+const tglTampil = t => { const m = String(t).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : t; };
+
+let petaKary = [];
+$('pBack').onclick = () => { showView('rinci'); $('rLoad').click(); };
+async function loadPeta() {
+  $('pList').innerHTML = '<div class="empty">Memuat...</div>';
+  try {
+    const [kj, kk] = await Promise.all([salesApi('gaji_getKlaim', { bulan: +$('rBln').value || +$('bln').value, tahun: +$('rThn').value || +$('thn').value }), api('kary')]);
+    petaKary = [...kk.kary].sort((a, b) => Number(b.active) - Number(a.active) || String(a.nama).localeCompare(String(b.nama)));
+    const mp = {}; kj.map.forEach(m => { mp[m.login.toLowerCase()] = String(m.id); });
+    $('pList').innerHTML = kj.salesList.map(s => {
+      let pilih = mp[s.toLowerCase()];
+      if (!pilih) { const sama = petaKary.filter(k => String(k.nama).trim().toLowerCase() === s.trim().toLowerCase()); if (sama.length === 1) pilih = String(sama[0].id); }
+      return `<div class="mrow"><b>${esc(s)}</b><select data-s="${esc(s)}"><option value="">— belum dipetakan —</option>` +
+        petaKary.map(k => `<option value="${esc(k.id)}"${String(k.id) === pilih ? ' selected' : ''}>${esc(k.nama)}${k.active ? '' : ' (nonaktif)'}</option>`).join('') + '</select></div>';
+    }).join('') || '<div class="empty">Belum ada sales.</div>';
+  } catch (e) { $('pList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+$('pSave').onclick = async () => {
+  const map = [...document.querySelectorAll('#pList select')].filter(x => x.value).map(x => {
+    const k = petaKary.find(y => String(y.id) === x.value); return { login: x.dataset.s, id: x.value, nama: k ? k.nama : '' };
+  });
+  busy($('pSave'), true, 'Menyimpan...');
+  try { await salesApi('gaji_saveMap', { map }); toast('Pemetaan tersimpan. Muat data ulang di halaman utama agar claim ikut masuk.'); }
+  catch (e) { toast(e.message); }
+  busy($('pSave'), false);
+};
+
 // ---- simpan & kirim ----
 const payload = () => ({
   bulan: +$('bln').value, tahun: +$('thn').value,
@@ -384,7 +511,9 @@ $('btnReview').onclick = () => {
   $('dlgTable').innerHTML = emps.map(e => `<tr><td>${esc(e.nama)}</td><td>${rp(e.final)}</td></tr>`).join('') +
     `<tr><td><b>Total</b></td><td><b>${rp(emps.reduce((a, e) => a + e.final, 0))}</b></td></tr>`;
   const tanpa = emps.filter(e => !e.email).map(e => e.nama);
-  $('dlgWarn').innerHTML = tanpa.length ? `<div class="warn">Tanpa email, slip dilewati: ${esc(tanpa.join(', '))}</div>` : '';
+  $('dlgWarn').innerHTML = (tanpa.length ? `<div class="warn">Tanpa email, slip dilewati: ${esc(tanpa.join(', '))}</div>` : '') +
+    (!klaimOk ? '<div class="warn">Claim parkir/dinas GAGAL dimuat. Muat data ulang dulu sebelum kirim slip.</div>' : '') +
+    (klaimBelum.length ? `<div class="warn">Claim belum dipetakan (tidak ikut slip): ${esc(klaimBelum.join(', '))}</div>` : '');
   $('dlg').showModal();
 };
 $('dlgNo').onclick = () => $('dlg').close();
