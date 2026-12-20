@@ -256,7 +256,7 @@ $('btnLoad').onclick = async () => {
 const KL_P = 'Claim parkir', KL_D = 'Dinas: ';
 let klaimOk = true, klaimBelum = [];
 const isKlaimRow = r => String(r.deskripsi || '').startsWith(KL_P) || String(r.deskripsi || '').startsWith(KL_D);
-const labelDinas = c => (String(c.keterangan).toLowerCase() === 'lain-lain' && c.catatan) ? c.catatan : c.keterangan;
+const labelDinas = c => c.keterangan;
 async function gabungKlaim(bulan, tahun) {
   klaimOk = true; klaimBelum = [];
   // baris klaim lama (dari data tersimpan) dibuang, lalu dibuat ulang dari data terbaru supaya tidak dobel
