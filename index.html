@@ -76,6 +76,14 @@ table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:6px 0;border-b
 .tbl td:last-child,.tbl th.r{text-align:right;font-variant-numeric:tabular-nums}
 .tbl td.r{text-align:right;font-variant-numeric:tabular-nums}
 .tbl tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+/* tabel panjang: tampil ~6 baris, sisanya di-scroll; header menempel */
+.tblw.scr{max-height:290px;overflow-y:auto}
+.tblw.scr .tbl th{position:sticky;top:0;background:var(--card);z-index:1}
+.tbl tr.kr{cursor:pointer}.tbl tr.kr:active{background:var(--line)}
+.tbl tr.kr td{white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.tbl tr.tol td{text-decoration:line-through;color:var(--mute)}
+.tbl tr.tol td.st{text-decoration:none;color:var(--neg);font-weight:700}
+.kdl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:10px 0}.kdl b{color:var(--mute);font-weight:600}
 .sec{margin:14px 2px 0;font-weight:700}
 .mrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .mrow b{flex:0 0 38%;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -169,6 +177,19 @@ table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:6px 0;border-b
   <p class="sub" style="margin:6px 0 0;font-size:13px">Nonaktif = disembunyikan dari input gaji. Riwayat tetap tersimpan.</p>
   <div class="err" id="krErr"></div>
   <div class="acts"><button class="ghost" id="krTarif">Komponen default</button><span class="sp"></span><button class="ghost" id="krNo">Batal</button><button id="krYes">Simpan</button></div>
+</dialog>
+
+<!-- Popup detail claim: tolak / batalkan tolak -->
+<dialog id="kl">
+  <h3 id="klJudul">Detail claim</h3>
+  <div class="kdl" id="klIsi"></div>
+  <div id="klWarn" class="warn" hidden>Yakin menolak claim ini? Nominalnya tidak akan masuk gaji.</div>
+  <div class="acts"><span class="sp"></span>
+    <button class="ghost" id="klTutup">Tutup</button>
+    <button class="danger" id="klTolak">Tolak</button>
+    <button class="danger" id="klYa" hidden>Ya, tolak</button>
+    <button id="klBatalTolak" hidden>Batalkan penolakan</button>
+  </div>
 </dialog>
 
 <!-- Popup konfirmasi kirim -->
@@ -269,6 +290,7 @@ async function gabungKlaim(bulan, tahun) {
   const grup = {};   // id karyawan -> { kunci -> {desk, total, n} }
   const belum = new Set();
   kj.klaim.forEach(c => {
+    if (c.status === 'Ditolak') return;   // claim ditolak tidak ikut gaji
     const id = mp[String(c.sales).toLowerCase()];
     if (!id || !emps.some(e => String(e.id) === id)) { belum.add(c.sales); return; }
     const g = grup[id] = grup[id] || {};
@@ -442,6 +464,50 @@ $('krYes').onclick = async () => {
 BULAN.forEach((b, i) => $('rBln').add(new Option(b, i + 1)));
 const rpd = t => rp(t);
 let rincianBln = 0, rincianThn = 0;
+let klaimData = [], klaimCtx = null;
+function renderRincian() {
+  const { bulan, tahun, namaG } = klaimCtx;
+  const aktif = klaimData.filter(c => c.status !== 'Ditolak');
+  const per = {};
+  klaimData.forEach(c => { per[c.sales] = per[c.sales] || { park: 0, dinas: 0 }; });
+  aktif.forEach(c => { const p = per[c.sales]; if (c.jenis === 'PARKIR') p.park += c.nominal; else p.dinas += c.nominal; });
+  const sl = Object.keys(per).sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+  let gp = 0, gd = 0;
+  const ring = sl.map(s => { gp += per[s].park; gd += per[s].dinas;
+    return `<tr><td>${esc(s)}</td><td>${namaG(s) ? esc(namaG(s)) : '<span class="neg">belum dipetakan</span>'}</td><td class="r">${rpd(per[s].park)}</td><td class="r">${rpd(per[s].dinas)}</td><td class="r">${rpd(per[s].park + per[s].dinas)}</td></tr>`; }).join('');
+  const det = klaimData.map((c, i) => `<tr class="kr${c.status === 'Ditolak' ? ' tol' : ''}" data-i="${i}"><td>${esc(tglTampil(c.tanggal))}</td><td>${esc(c.sales)}</td><td>${c.jenis === 'PARKIR' ? 'Parkir' : 'Dinas'}</td><td>${c.jenis === 'PARKIR' ? '-' : esc(c.keterangan)}</td><td class="r">${rpd(c.nominal)}</td><td class="st">${c.status === 'Ditolak' ? 'DITOLAK' : ''}</td></tr>`).join('');
+  const nTol = klaimData.length - aktif.length;
+  $('rOut').innerHTML = `<div class="sec">Ringkasan per sales · ${BULAN[bulan - 1]} ${tahun}</div>
+    <div class="tblw${sl.length > 6 ? ' scr' : ''}"><table class="tbl"><tr><th>Sales (app)</th><th>Karyawan Gaji</th><th class="r">Parkir</th><th class="r">Dinas</th><th class="r">Total</th></tr>${ring}
+    <tr class="tot"><td colspan="2">Total</td><td class="r">${rpd(gp)}</td><td class="r">${rpd(gd)}</td><td class="r">${rpd(gp + gd)}</td></tr></table></div>
+    <div class="sec">Rincian (${klaimData.length} claim${nTol ? ', ' + nTol + ' ditolak' : ''}) · tekan baris untuk menolak</div>
+    <div class="tblw${klaimData.length > 6 ? ' scr' : ''}"><table class="tbl"><tr><th>Tanggal</th><th>Sales</th><th>Jenis</th><th>Keterangan</th><th class="r">Nominal</th><th></th></tr>${det}</table></div>`;
+  $('rOut').querySelectorAll('tr.kr').forEach(tr => tr.onclick = () => bukaKlaim(+tr.dataset.i));
+}
+let klIdx = -1;
+function bukaKlaim(i) {
+  klIdx = i; const c = klaimData[i], tol = c.status === 'Ditolak';
+  $('klJudul').textContent = tol ? 'Claim DITOLAK' : 'Detail claim';
+  $('klIsi').innerHTML = `<b>Tanggal</b><span>${esc(tglTampil(c.tanggal))}</span><b>Sales</b><span>${esc(c.sales)}</span><b>Jenis</b><span>${c.jenis === 'PARKIR' ? 'Parkir' : 'Perjalanan dinas'}</span>` +
+    (c.jenis === 'PARKIR' ? '' : `<b>Keterangan</b><span>${esc(c.keterangan)}</span>`) + `<b>Nominal</b><span><b style="color:var(--ink)">${rpd(c.nominal)}</b></span>`;
+  $('klWarn').hidden = true; $('klYa').hidden = true;
+  $('klTolak').hidden = tol; $('klBatalTolak').hidden = !tol;
+  $('kl').showModal();
+}
+$('klTutup').onclick = () => $('kl').close();
+$('klTolak').onclick = () => { $('klWarn').hidden = false; $('klTolak').hidden = true; $('klYa').hidden = false; };   // langkah konfirmasi
+async function setTolak(tolak, btn) {
+  const c = klaimData[klIdx]; busy(btn, true, 'Menyimpan...');
+  try {
+    await salesApi('gaji_tolakKlaim', { klaimId: c.klaimId, tolak });
+    c.status = tolak ? 'Ditolak' : 'Aktif';
+    $('kl').close(); renderRincian();
+    toast(tolak ? 'Claim ditolak. Muat ulang data gaji agar slip ikut berubah.' : 'Penolakan dibatalkan. Muat ulang data gaji agar slip ikut berubah.');
+  } catch (e) { toast(e.message); }
+  busy(btn, false);
+}
+$('klYa').onclick = () => setTolak(true, $('klYa'));
+$('klBatalTolak').onclick = () => setTolak(false, $('klBatalTolak'));
 $('btnKlaim').onclick = () => { $('rBln').value = $('bln').value; $('rThn').value = $('thn').value; showView('rinci'); $('rLoad').click(); };
 $('rBack').onclick = () => showView('main');
 $('rMap').onclick = () => { showView('map'); loadPeta(); };
@@ -453,18 +519,8 @@ $('rLoad').onclick = async () => {
     const nm = {}; kj.map.forEach(m => { const k = kk.kary.find(x => String(x.id) === String(m.id)); nm[m.login.toLowerCase()] = k ? k.nama : ''; });
     const namaG = s => nm[String(s).toLowerCase()] || '';
     if (!kj.klaim.length) { $('rOut').innerHTML = `<div class="empty">Belum ada claim di ${BULAN[bulan - 1]} ${tahun}.</div>`; return; }
-    const per = {};
-    kj.klaim.forEach(c => { const p = per[c.sales] = per[c.sales] || { park: 0, dinas: 0 }; if (c.jenis === 'PARKIR') p.park += c.nominal; else p.dinas += c.nominal; });
-    const sl = Object.keys(per).sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
-    let gp = 0, gd = 0;
-    const ring = sl.map(s => { gp += per[s].park; gd += per[s].dinas;
-      return `<tr><td>${esc(s)}</td><td>${namaG(s) ? esc(namaG(s)) : '<span class="neg">belum dipetakan</span>'}</td><td class="r">${rpd(per[s].park)}</td><td class="r">${rpd(per[s].dinas)}</td><td class="r">${rpd(per[s].park + per[s].dinas)}</td></tr>`; }).join('');
-    const det = kj.klaim.map(c => `<tr><td>${esc(tglTampil(c.tanggal))}</td><td>${esc(c.sales)}</td><td>${c.jenis === 'PARKIR' ? 'Parkir' : 'Dinas'}</td><td>${c.jenis === 'PARKIR' ? '-' : esc(c.keterangan + (c.catatan ? ' - ' + c.catatan : ''))}</td><td class="r">${rpd(c.nominal)}</td></tr>`).join('');
-    $('rOut').innerHTML = `<div class="sec">Ringkasan per sales · ${BULAN[bulan - 1]} ${tahun}</div>
-      <div class="tblw"><table class="tbl"><tr><th>Sales (app)</th><th>Karyawan Gaji</th><th class="r">Parkir</th><th class="r">Dinas</th><th class="r">Total</th></tr>${ring}
-      <tr class="tot"><td colspan="2">Total</td><td class="r">${rpd(gp)}</td><td class="r">${rpd(gd)}</td><td class="r">${rpd(gp + gd)}</td></tr></table></div>
-      <div class="sec">Rincian</div>
-      <div class="tblw"><table class="tbl"><tr><th>Tanggal</th><th>Sales</th><th>Jenis</th><th>Keterangan</th><th class="r">Nominal</th></tr>${det}</table></div>`;
+    klaimData = kj.klaim; klaimCtx = { bulan, tahun, namaG };
+    renderRincian();
   } catch (e) { toast(e.message); }
   busy($('rLoad'), false);
 };
